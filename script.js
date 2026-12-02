@@ -123,7 +123,7 @@ const formatDateTime = (isoString, compact = false) => {
     if (isNaN(date.getTime())) {
       return new Date().toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
     }
-    return date.toLocaleString("id-ID", compact ? { dateStyle: "short", timeStyle: "short" } : { dateStyle: "medium", timeStyle: "short" });
+    return date.toLocaleString("id-ID", compact ? { dateStyle: "short", timeStyle: "short" } : { dateStyle: "long", timeStyle: "short" });
   } catch (e) {
     console.error("Error formatting date:", isoString, e);
     return new Date().toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
@@ -139,41 +139,12 @@ const showToast = (icon, title) => {
     toast: true,
     position: "top-end",
     showConfirmButton: false,
-    // timer: 1200,
-    // timerProgressBar: true,
+    timer: 2000,
+    timerProgressBar: true,
     customClass: { popup: "rounded-4 shadow-lg border-0" },
     didOpen: (toast) => {
-      let startX = 0;
-      let currentX = 0;
-
-      toast.addEventListener(
-        "touchstart",
-        (e) => {
-          startX = e.touches[0].clientX;
-          toast.style.transition = "none";
-        },
-        { passive: true },
-      );
-
-      toast.addEventListener(
-        "touchmove",
-        (e) => {
-          currentX = e.touches[0].clientX - startX;
-          toast.style.transform = `translateX(${currentX}px)`;
-          toast.style.opacity = String(1 - Math.min(Math.abs(currentX) / 150, 1));
-        },
-        { passive: true },
-      );
-
-      toast.addEventListener("touchend", () => {
-        toast.style.transition = "transform .2s, opacity .2s";
-        if (Math.abs(currentX) > 80) {
-          Swal.close();
-        } else {
-          toast.style.transform = "";
-          toast.style.opacity = "";
-        }
-      });
+      toast.onmouseenter = Swal.stopTimer;
+      toast.onmouseleave = Swal.resumeTimer;
     },
   });
   Toast.fire({ icon, title });
@@ -465,6 +436,15 @@ const updateSummary = () => {
   if (balance < 0n) balanceEl.classList.add("text-danger");
   else if (balance > 0n) balanceEl.classList.add("text-success");
   else balanceEl.classList.add("text-secondary");
+
+  const statusBadge = document.getElementById("status-badge");
+  if (statusBadge) {
+    const neg = balance < 0n;
+    statusBadge.className = `badge rounded-pill px-2 py-1 small fw-semibold border ${
+      neg ? "bg-danger-subtle text-danger border-danger-subtle" : "bg-success-subtle text-success border-success-subtle"
+    }`;
+    statusBadge.innerHTML = neg ? '<i class="fas fa-triangle-exclamation me-1"></i> Minus' : '<i class="fas fa-wallet me-1"></i> Aktif';
+  }
 };
 
 const saveToLocalStorage = () => {
@@ -487,6 +467,8 @@ const handleFormSubmit = (e) => {
 
   const type = typeChecked.value;
 
+  // --- Cek overdraft (tidak memblokir, hanya menentukan pesan toast) ---
+  let isOverdraft = false;
   if (type === "expense") {
     let availableBalance = sumByTypeBig("income") - sumByTypeBig("expense");
 
@@ -496,21 +478,24 @@ const handleFormSubmit = (e) => {
       else if (oldTx && oldTx.type === "income") availableBalance -= digitsToBigInt(oldTx.amount);
     }
 
-    if (digitsToBigInt(amountStr) > availableBalance) return showToast("error", "Maaf, saldo antum tidak mencukupi!");
+    isOverdraft = digitsToBigInt(amountStr) > availableBalance;
   }
+  // --------------------------------------------------------------------
 
   if (editingId !== null) {
     const index = transactions.findIndex((tx) => tx.id === editingId);
     if (index > -1) {
       transactions[index] = { ...transactions[index], description, amount: amountStr, type };
-      showToast("success", "Alhamdulillah, transaksi berhasil diperbarui!");
+      if (isOverdraft) showToast("warning", "Tercatat, tapi pengeluaran melebihi saldo. Saldo akan minus.");
+      else showToast("success", "Alhamdulillah, transaksi berhasil diperbarui!");
     } else {
       showToast("error", "Gagal memperbarui: Data tidak ditemukan.");
     }
     stopEditMode();
   } else {
     transactions.push({ id: Date.now(), description, amount: amountStr, type, timestamp: new Date().toISOString() });
-    showToast("success", "Alhamdulillah, transaksi berhasil dicatat!");
+    if (isOverdraft) showToast("warning", "Tercatat, tapi pengeluaran melebihi saldo. Saldo akan minus.");
+    else showToast("success", "Alhamdulillah, transaksi berhasil dicatat!");
   }
 
   renderTransactions();
@@ -713,9 +698,8 @@ const buildReportBodyHTML = () => {
           <i class="bi bi-receipt me-1"></i>${transactions.length} Transaksi
         </span>
       </div>
-
-      <div class="row g-2 g-md-3 mb-3">
-        <div class="col-4">
+      <div class="row justify-content-center g-2 g-md-2 mb-3">
+        <div class="col-6 col-md-4">
           <div class="card border-0 rounded-4 shadow-sm h-100">
             <div class="card-body d-flex align-items-center gap-3 py-3">
               <div class="rounded-circle bg-success-subtle text-success d-flex align-items-center justify-content-center" style="width:40px;height:40px;">
@@ -729,7 +713,7 @@ const buildReportBodyHTML = () => {
           </div>
         </div>
 
-        <div class="col-4">
+        <div class="col-6 col-md-4">
           <div class="card border-0 rounded-4 shadow-sm h-100">
             <div class="card-body d-flex align-items-center gap-3 py-3">
               <div class="rounded-circle bg-danger-subtle text-danger d-flex align-items-center justify-content-center" style="width:40px;height:40px;">
@@ -743,7 +727,7 @@ const buildReportBodyHTML = () => {
           </div>
         </div>
 
-        <div class="col-4">
+        <div class="col-6 col-md-4">
           <div class="card border-0 rounded-4 shadow-sm h-100">
             <div class="card-body d-flex align-items-center gap-3 py-3">
               <div class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center" style="width:40px;height:40px;">
@@ -767,7 +751,7 @@ const buildReportBodyHTML = () => {
                 <th style="width:160px;">Tanggal</th>
                 <th>Keterangan</th>
                 <th style="width:90px; text-align:center;">Tipe</th>
-                <th style="width:150px; text-align:right;">Nominal</th>
+                <th style="width:110px; text-align:right;">Nominal</th>
               </tr>
             </thead>
             <tbody>${rows}</tbody>
@@ -837,12 +821,29 @@ const handlePreview = () => {
     </html>
   `;
 
-  // Jangan paksa ukuran 700x600 lagi — gunakan ukuran layar agar tidak "memaksakan"
-  const w = Math.min(window.innerWidth - 40, 1100);
-  const h = Math.min(window.innerHeight - 80, 900);
-  const features = `width=${Math.max(w, 360)},height=${Math.max(h, 480)},left=20,top=20,scrollbars=yes,resizable=yes`;
+  const isLaptopUp = window.matchMedia("(min-width: 769px)").matches;
 
-  const win = window.open("", "_blank", features);
+  let win;
+  if (isLaptopUp) {
+    const w = Math.min(window.innerWidth - 40, 1100);
+    const h = Math.min(window.innerHeight - 80, 900);
+    const features = [
+      `width=${Math.max(w, 360)}`,
+      `height=${Math.max(h, 480)}`,
+      `left=20`,
+      `top=20`,
+      `scrollbars=yes`,
+      `resizable=yes`, // ← bisa di-resize (drag pojok)
+      `toolbar=no`,
+      `menubar=yes`,
+      `location=no`,
+      `status=no`,
+    ].join(",");
+    win = window.open("", "_blank", features);
+  } else {
+    win = window.open("", "_blank");
+  }
+
   if (!win) return showToast("error", "Gagal membuka preview. Izinkan popup di browser.");
   win.document.open();
   win.document.write(content);
