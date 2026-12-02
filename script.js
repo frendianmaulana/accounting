@@ -603,37 +603,11 @@ const handleReset = () => {
 // ========================================================
 //  LAPORAN
 // ========================================================
-const buildReportData = () => {
-  const sorted = [...transactions].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
-  const totalIncome = sumByTypeBig("income");
-  const totalExpense = sumByTypeBig("expense");
-  const balance = totalIncome - totalExpense;
-
-  const rows = sorted
-    .map((tx, idx) => {
-      const isIncome = tx.type === "income";
-      return `
-        <tr>
-          <td style="text-align:center;">${idx + 1}</td>
-          <td>${formatDateTime(tx.timestamp)}</td>
-          <td>${escapeHTML(tx.description || "(Tanpa Keterangan)")}</td>
-          <td style="text-align:center; color:${isIncome ? "#198754" : "#dc3545"}; font-weight:600;">
-            ${isIncome ? "Masuk" : "Keluar"}
-          </td>
-          <td style="text-align:right; color:${isIncome ? "#198754" : "#dc3545"}; font-weight:600;">
-            ${isIncome ? "+" : "-"} ${formatCurrency(tx.amount)}
-          </td>
-        </tr>`;
-    })
-    .join("");
-
-  return { rows, totalIncome, totalExpense, balance };
-};
 
 const buildReportFileName = () => {
   const tanggal = new Date();
   const pad = (n) => String(n).padStart(2, "0");
-  return `Laporan-Keuangan_${tanggal.getFullYear()}-${pad(tanggal.getMonth() + 1)}-${pad(tanggal.getDate())}_${pad(tanggal.getHours())}_${pad(tanggal.getMinutes())}`;
+  return `Laporan-Keuangan_${pad(tanggal.getDate())}-${pad(tanggal.getMonth() + 1)}-${tanggal.getFullYear()}_${pad(tanggal.getHours())}_${pad(tanggal.getMinutes())}`;
 };
 
 const reportCSS = `
@@ -643,7 +617,6 @@ const reportCSS = `
 
   .report-shell { max-width: 1000px; margin: 0 auto; }
 
-  /* Fallback tabel saat Bootstrap gagal dimuat (offline) */
   .report-table { width: 100%; border-collapse: collapse; }
   .report-table th, .report-table td { border: 1px solid #dee2e6; padding: 6px 8px; }
   .report-table thead th { background: #f1f3f5; white-space: nowrap; font-weight: 700; }
@@ -651,19 +624,113 @@ const reportCSS = `
   .report-table td, .report-table th { vertical-align: middle; }
   .report-table .desc-cell { word-break: break-word; overflow-wrap: anywhere; min-width: 180px; }
 
+  .date-filter .form-label { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
+
+  /* ===== TAMBAHAN: Notifikasi rentang tanggal ===== */
+  .date-filter .alert {
+      font-size: 12px;
+      border-radius: 10px;
+    }
+
+    .range-toast {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-12px);
+      z-index: 2147483001;
+      background: #dc3545;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 50px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 8px 24px rgba(220, 53, 69, .4);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .25s ease, transform .25s ease;
+      white-space: nowrap;
+    }
+    .range-toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+  /* Beri ruang bawah supaya tombol FAB tidak menutupi baris terakhir tabel */
+  body { padding-bottom: 92px; }
+
   .floating-print {
-    position: fixed; top: 18px; right: 18px; z-index: 1050;
-    background: #198754; color: #fff; border: none;
-    padding: 10px 18px; border-radius: 50px;
-    font-size: 13px; font-weight: 700; cursor: pointer;
-    box-shadow: 0 6px 18px rgba(25,135,84,.35);
-    display: inline-flex; align-items: center; gap: 8px;
+    position: fixed;
+    right: 18px;
+    right: max(18px, env(safe-area-inset-right, 0px) + 10px);
+    bottom: 18px;
+    bottom: max(18px, env(safe-area-inset-bottom, 0px) + 10px);
+    z-index: 2147483000;              /* di atas semua elemen & toolbar */
+    background: #198754;
+    color: #fff;
+    border: none;
+    padding: 10px 18px;
+    border-radius: 50px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(25, 135, 84, .35);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
     transition: transform .15s ease, background .15s ease;
   }
   .floating-print:hover { background: #157347; transform: translateY(-2px); }
 
+   /* Tombol cetak saat nonaktif */
+  .floating-print:disabled,
+  .floating-print[disabled] {
+    background: #adb5bd;
+    cursor: not-allowed;
+    opacity: .9;
+    box-shadow: 0 6px 18px rgba(108, 117, 125, .25);
+    transform: none;
+  }
+  .floating-print:disabled:hover { background: #adb5bd; transform: none; }
+
+  /* Toast kecil saat mencoba cetak kosong */
+  .print-blocked-msg {
+    position: fixed;
+    right: 18px;
+    bottom: 78px;
+    z-index: 2147483001;
+    background: #dc3545;
+    color: #fff;
+    padding: 8px 14px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    box-shadow: 0 6px 18px rgba(220, 53, 69, .35);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .print-blocked-msg.show { opacity: 1; }
+
+  @media (max-width: 575.98px) {
+    .floating-print { padding: 9px 14px; font-size: 12px; }
+    .range-toast {
+      font-size: 12px;
+      padding: 9px 14px;
+      max-width: 90vw;
+      white-space: normal;
+      text-align: center;
+    }
+  }
+
   @media print {
     html, body { background: #fff !important; margin: 0; padding: 0; font-size: 12px; }
+    body { padding-bottom: 0 !important; }
     @page { size: A4; margin: 12mm; }
     .no-print { display: none !important; }
     .report-shell { max-width: 100%; }
@@ -677,102 +744,31 @@ const reportCSS = `
   }
 `;
 
-const buildReportBodyHTML = () => {
-  const { rows, totalIncome, totalExpense, balance } = buildReportData();
-  const balanceClass = balance < 0n ? "text-danger" : balance > 0n ? "text-success" : "text-secondary";
-  const balanceColor = balance < 0n ? "#dc3545" : "#198754";
-
-  return `
-    <div class="report-shell container-fluid py-4 px-3 px-md-4">
-
-      <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
-        <div>
-          <h1 class="h4 fw-bold mb-1">
-            <i class="bi bi-wallet2 text-success me-2"></i>Laporan Keuangan
-          </h1>
-          <p class="text-muted small mb-0">
-            Catatan Kas Harian &middot; Dicetak: ${formatDateTime(new Date().toISOString())}
-          </p>
-        </div>
-        <span class="badge bg-success-subtle text-success-emphasis rounded-pill px-3 py-2 align-self-start align-self-md-center">
-          <i class="bi bi-receipt me-1"></i>${transactions.length} Transaksi
-        </span>
-      </div>
-      <div class="row justify-content-center g-2 g-md-2 mb-3">
-        <div class="col-6 col-md-4">
-          <div class="card border-0 rounded-4 shadow-sm h-100">
-            <div class="card-body d-flex align-items-center gap-3 py-3">
-              <div class="rounded-circle bg-success-subtle text-success d-flex align-items-center justify-content-center" style="width:40px;height:40px;">
-                <i class="bi bi-arrow-down-left"></i>
-              </div>
-              <div>
-                <div class="text-muted small">Total Pemasukan</div>
-                <div class="fw-bold text-success">${formatCurrency(totalIncome)}</div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="col-6 col-md-4">
-          <div class="card border-0 rounded-4 shadow-sm h-100">
-            <div class="card-body d-flex align-items-center gap-3 py-3">
-              <div class="rounded-circle bg-danger-subtle text-danger d-flex align-items-center justify-content-center" style="width:40px;height:40px;">
-                <i class="bi bi-arrow-up-right"></i>
-              </div>
-              <div>
-                <div class="text-muted small">Total Pengeluaran</div>
-                <div class="fw-bold text-danger">${formatCurrency(totalExpense)}</div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="col-6 col-md-4">
-          <div class="card border-0 rounded-4 shadow-sm h-100">
-            <div class="card-body d-flex align-items-center gap-3 py-3">
-              <div class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center" style="width:40px;height:40px;">
-                <i class="bi bi-cash-stack"></i>
-              </div>
-              <div>
-                <div class="text-muted small">Saldo Bersih</div>
-                <div class="fw-bold ${balanceClass}">${formatCurrency(balance)}</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="card border-0 rounded-4 shadow-sm overflow-hidden">
-        <div class="table-responsive">
-          <table class="table report-table table-bordered table-sm align-middle mb-0">
-            <thead>
-              <tr>
-                <th style="width:44px; text-align:center;">No</th>
-                <th style="width:160px;">Tanggal</th>
-                <th>Keterangan</th>
-                <th style="width:90px; text-align:center;">Tipe</th>
-                <th style="width:110px; text-align:right;">Nominal</th>
-              </tr>
-            </thead>
-            <tbody>${rows}</tbody>
-            <tfoot>
-              <tr>
-                <td colspan="4" class="text-end">Saldo Bersih</td>
-                <td class="text-end" style="color:${balanceColor};">${formatCurrency(balance)}</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      </div>
-    </div>
-  `;
-};
-
 const handlePreview = () => {
   if (transactions.length === 0) return showToast("error", "Belum ada data transaksi untuk di-preview!");
 
   const filename = buildReportFileName();
   const filenameJSON = JSON.stringify(filename);
+
+  // Salinan data (hanya field yang diperlukan) — amount sudah berupa digit string
+  const dataForPreview = [...transactions]
+    .sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp))
+    .map((tx) => ({
+      id: tx.id,
+      type: tx.type,
+      description: tx.description || "",
+      amount: tx.amount,
+      timestamp: tx.timestamp,
+    }));
+
+  // Default rentang = min..max dari timestamp data
+  const pad2 = (n) => String(n).padStart(2, "0");
+  const toISODate = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const times = dataForPreview.map((t) => new Date(t.timestamp).getTime()).filter((n) => Number.isFinite(n));
+  const defaultFrom = times.length ? toISODate(new Date(Math.min(...times))) : toISODate(new Date());
+  const defaultTo = times.length ? toISODate(new Date(Math.max(...times))) : toISODate(new Date());
+
+  const dataJSON = JSON.stringify(dataForPreview);
 
   const content = `
     <!doctype html>
@@ -781,42 +777,350 @@ const handlePreview = () => {
       <meta charset="UTF-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>${filename}</title>
-      <link
-        rel="stylesheet"
-        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css"
-        crossorigin="anonymous"
-      />
+      <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" crossorigin="anonymous" />
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.2/font/bootstrap-icons.min.css">
       <style>${reportCSS}</style>
     </head>
     <body>
-      <button class="floating-print no-print" onclick="window.print()">
+      <button class="floating-print no-print" type="button" title="Cetak">
         <i class="bi bi-printer-fill"></i> Cetak / Simpan PDF
       </button>
-      ${buildReportBodyHTML()}
+
+      <div class="print-blocked-msg no-print" id="print-blocked-msg">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        Tidak ada data transaksi untuk dicetak!
+      </div>
+
+      <!-- ===== TAMBAHAN: Toast rentang tanggal ===== -->
+      <div class="range-toast no-print" id="range-toast">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <span>Tanggal "Sampai" tidak boleh lebih awal dari "Dari"!</span>
+      </div>
+
+      <div class="report-shell container-fluid py-4 px-3 px-md-4">
+
+        <!-- ==== TOOLBAR FILTER TANGGAL (tidak ikut tercetak) ==== -->
+        <div class="card border-0 rounded-4 shadow-sm mb-3 no-print date-filter">
+          <div class="card-body py-3">
+            <div class="d-flex flex-wrap align-items-end gap-2">
+              <div>
+                <label for="date-from" class="form-label small text-muted mb-1 fw-semibold">Dari Tanggal</label>
+                <input type="date" id="date-from" class="form-control form-control-sm" value="${defaultFrom}" />
+              </div>
+              <div>
+                <label for="date-to" class="form-label small text-muted mb-1 fw-semibold">Sampai Tanggal</label>
+                <input type="date" id="date-to" class="form-control form-control-sm" value="${defaultTo}" />
+              </div>
+              <div class="d-flex gap-1 flex-wrap ms-auto">
+                <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3" data-range="today">
+                  <i class="bi bi-calendar-day me-1"></i>Hari Ini
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-success rounded-pill px-3" data-range="month">
+                  <i class="bi bi-calendar-month me-1"></i>Bulan Ini
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" data-range="all" title="Tampilkan semua transaksi tanpa filter tanggal">
+                  <i class="bi bi-arrow-counterclockwise me-1"></i>Semua
+                </button>
+              </div>
+            </div>
+            <!-- ===== TAMBAHAN: Alert rentang tanggal tidak valid ===== -->
+            <div class="alert alert-danger py-2 px-3 mb-0 mt-3 d-none" id="date-range-alert" role="alert">
+              <i class="bi bi-exclamation-triangle-fill me-1"></i>
+              <strong>Rentang tanggal tidak valid.</strong> Tanggal "Sampai" tidak boleh lebih awal dari tanggal "Dari".
+            </div>
+          </div>
+        </div>
+
+        <!-- ==== HEADER ==== -->
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-2 mb-3">
+          <div>
+            <h1 class="h4 fw-bold mb-1"><i class="bi bi-wallet2 text-success me-2"></i>Laporan Keuangan</h1>
+            <p class="text-muted small mb-0" id="report-subtitle">Catatan Kas Harian</p>
+          </div>
+          <span class="badge bg-success-subtle text-success-emphasis rounded-pill px-3 py-2" id="report-count">0 Transaksi</span>
+        </div>
+
+        <!-- ==== KARTU RINGKASAN ==== -->
+        <div class="row justify-content-center g-2 mb-3">
+          <div class="col-6 col-md-4">
+            <div class="card border-0 rounded-4 shadow-sm h-100">
+              <div class="card-body d-flex align-items-center gap-3 py-3">
+                <div class="rounded-circle bg-success-subtle text-success d-flex align-items-center justify-content-center" style="width:40px;height:40px;">
+                  <i class="bi bi-arrow-down-left"></i>
+                </div>
+                <div>
+                  <div class="text-muted small">Total Pemasukan</div>
+                  <div class="fw-bold text-success" id="sum-income">Rp 0</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="col-6 col-md-4">
+            <div class="card border-0 rounded-4 shadow-sm h-100">
+              <div class="card-body d-flex align-items-center gap-3 py-3">
+                <div class="rounded-circle bg-danger-subtle text-danger d-flex align-items-center justify-content-center" style="width:40px;height:40px;">
+                  <i class="bi bi-arrow-up-right"></i>
+                </div>
+                <div>
+                  <div class="text-muted small">Total Pengeluaran</div>
+                  <div class="fw-bold text-danger" id="sum-expense">Rp 0</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="col-6 col-md-4">
+            <div class="card border-0 rounded-4 shadow-sm h-100">
+              <div class="card-body d-flex align-items-center gap-3 py-3">
+                <div class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center" style="width:40px;height:40px;">
+                  <i class="bi bi-cash-stack"></i>
+                </div>
+                <div>
+                  <div class="text-muted small">Saldo Bersih</div>
+                  <div class="fw-bold text-secondary" id="sum-balance">Rp 0</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==== TABEL (diisi via JS) ==== -->
+        <div class="card border-0 rounded-4 shadow-sm overflow-hidden">
+          <div class="table-responsive">
+            <table class="table report-table table-bordered table-sm align-middle mb-0">
+              <thead>
+                <tr>
+                  <th style="width:44px; text-align:center;">No</th>
+                  <th style="width:160px;">Tanggal</th>
+                  <th>Keterangan</th>
+                  <th style="width:90px; text-align:center;">Tipe</th>
+                  <th style="width:130px; text-align:right;">Nominal</th>
+                </tr>
+              </thead>
+              <tbody id="report-tbody"></tbody>
+              <tfoot id="report-tfoot"></tfoot>
+            </table>
+          </div>
+        </div>
+      </div>
+
       <script>
         (function(){
-          const file_name = ${filenameJSON};
-          let titlebeforeprint = document.title;
+          const DATA = ${dataJSON};
+          const FILE_NAME = ${filenameJSON};
 
-          window.addEventListener("beforeprint", ()=>{
-            titlebeforeprint = document.title;
-            document.title = file_name;
+          const elFrom = document.getElementById('date-from');
+          const elTo   = document.getElementById('date-to');
+          const elTbody = document.getElementById('report-tbody');
+          const elTfoot = document.getElementById('report-tfoot');
+          const elCount = document.getElementById('report-count');
+          const elIncome = document.getElementById('sum-income');
+          const elExpense = document.getElementById('sum-expense');
+          const elBalance = document.getElementById('sum-balance');
+          const elSubtitle = document.getElementById('report-subtitle');
+          const printBtn = document.querySelector('.floating-print');
+          const printLabel = document.getElementById('print-label');
+          const printIcon  = document.getElementById('print-icon');
+          const printBlockedMsg = document.getElementById('print-blocked-msg');
+
+          const dateRangeAlert = document.getElementById('date-range-alert');
+          const rangeToast = document.getElementById('range-toast');
+          let rangeToastTimer;
+          const flashRangeToast = function () {
+            if (!rangeToast) return;
+            rangeToast.classList.add('show');
+            clearTimeout(rangeToastTimer);
+            rangeToastTimer = setTimeout(function () { rangeToast.classList.remove('show'); }, 2400);
+          };
+
+          const toBig = function(v){ try { return v == null || v === '' ? 0n : BigInt(v); } catch (e) { return 0n; } };
+          const fmt = function(big){
+            return new Intl.NumberFormat('id-ID', {
+              style: 'currency', currency: 'IDR',
+              minimumFractionDigits: 0, maximumFractionDigits: 0
+            }).format(big);
+          };
+          const fmtDateLong = function(iso){
+            const d = new Date(iso);
+            return isNaN(d.getTime()) ? '' : d.toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' });
+          };
+          const esc = function(s){
+            return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+              return ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c];
+            });
+          };
+
+          const flashBlocked = function(){
+            if (!printBlockedMsg) return;
+            printBlockedMsg.classList.add('show');
+            clearTimeout(printBlockedMsg._t);
+            printBlockedMsg._t = setTimeout(function(){ printBlockedMsg.classList.remove('show'); }, 1800);
+          };
+
+          const setPrintEnabled = function(enabled, reason){
+            if (!printBtn) return;
+            printBtn.disabled = !enabled;
+            printBtn.title = enabled ? 'Cetak / Simpan PDF' : (reason || 'Tidak ada data untuk dicetak');
+            if (printLabel) printLabel.textContent = enabled ? 'Cetak / Simpan PDF' : 'Tidak Ada Data';
+            if (printIcon)  printIcon.className  = enabled ? 'bi bi-printer-fill' : 'bi bi-slash-circle';
+          };
+
+          const getRange = function(){
+            const f = elFrom.value, t = elTo.value;
+            const start = f ? new Date(f + 'T00:00:00').getTime() : -Infinity;
+            const end   = t ? new Date(t + 'T23:59:59.999').getTime() : Infinity;
+            return { start: start, end: end };
+          };
+
+          const render = function(){
+            const fromVal = elFrom.value;
+            const toVal   = elTo.value;
+            const invalidRange = fromVal && toVal && fromVal > toVal;
+
+            if (dateRangeAlert) dateRangeAlert.classList.toggle('d-none', !invalidRange);
+
+            if (invalidRange) {
+              // Kosongkan ringkasan & tabel, nonaktifkan cetak
+              elIncome.textContent  = fmt(0n);
+              elExpense.textContent = fmt(0n);
+              elBalance.textContent = fmt(0n);
+              elBalance.className = 'fw-bold text-secondary';
+
+              elCount.innerHTML = '<i class="bi bi-exclamation-triangle me-1"></i>Rentang Tidak Valid';
+
+              elTbody.innerHTML =
+                '<tr><td colspan="5" class="text-center text-danger py-4">' +
+                '<i class="bi bi-exclamation-triangle-fill me-1"></i>' +
+                'Rentang tanggal tidak valid. Mohon perbaiki tanggal "Dari" dan "Sampai".' +
+                '</td></tr>';
+              elTfoot.innerHTML = '';
+              elSubtitle.innerHTML =
+                'Periode tidak valid &middot; Dicetak: ' + fmtDateLong(new Date().toISOString());
+
+              setPrintEnabled(false, 'Rentang tanggal tidak valid');
+              return;
+            }
+
+            const range = getRange();
+            const filtered = DATA.filter(function(tx){
+              const time = new Date(tx.timestamp).getTime();
+              return time >= range.start && time <= range.end;
+            });
+
+            let income = 0n, expense = 0n;
+            filtered.forEach(function(tx){
+              if (tx.type === 'income') income += toBig(tx.amount);
+              else                      expense += toBig(tx.amount);
+            });
+            const balance = income - expense;
+
+            elIncome.textContent  = fmt(income);
+            elExpense.textContent = fmt(expense);
+            elBalance.textContent = fmt(balance);
+            elBalance.className = 'fw-bold ' + (balance < 0n ? 'text-danger' : balance > 0n ? 'text-success' : 'text-secondary');
+
+            elCount.innerHTML = '<i class="bi bi-receipt me-1"></i>' + filtered.length + ' Transaksi';
+
+            if (filtered.length === 0) {
+              elTbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">' +
+                '<i class="bi bi-inbox me-1"></i>Tidak ada transaksi pada rentang tanggal ini.</td></tr>';
+              elTfoot.innerHTML = '';
+            } else {
+              elTbody.innerHTML = filtered.map(function(tx, idx){
+                const isInc = tx.type === 'income';
+                const color = isInc ? '#198754' : '#dc3545';
+                return '<tr>' +
+                  '<td style="text-align:center;">' + (idx + 1) + '</td>' +
+                  '<td>' + fmtDateLong(tx.timestamp) + '</td>' +
+                  '<td class="desc-cell">' + esc(tx.description || '(Tanpa Keterangan)') + '</td>' +
+                  '<td style="text-align:center; color:' + color + '; font-weight:600;">' + (isInc ? 'Masuk' : 'Keluar') + '</td>' +
+                  '<td style="text-align:right; color:' + color + '; font-weight:600;">' + (isInc ? '+' : '-') + ' ' + fmt(toBig(tx.amount)) + '</td>' +
+                  '</tr>';
+              }).join('');
+
+              const balColor = balance < 0n ? '#dc3545' : '#198754';
+              elTfoot.innerHTML = '<tr>' +
+                '<td colspan="4" class="text-end">Saldo Bersih</td>' +
+                '<td class="text-end" style="color:' + balColor + ';">' + fmt(balance) + '</td>' +
+                '</tr>';
+            }
+
+            // Subtitle periode
+            let period = 'Catatan Kas Harian';
+            if (elFrom.value || elTo.value) {
+              const fromText = elFrom.value
+                ? new Date(elFrom.value + 'T00:00:00').toLocaleDateString('id-ID', { dateStyle: 'long' })
+                : 'Awal';
+              const toText = elTo.value
+                ? new Date(elTo.value + 'T00:00:00').toLocaleDateString('id-ID', { dateStyle: 'long' })
+                : 'Sekarang';
+              period = 'Periode: ' + fromText + ' &middot; ' + toText;
+            }
+            elSubtitle.innerHTML = period + ' &middot; Dicetak: ' + fmtDateLong(new Date().toISOString());
+
+            // === Kunci/buka tombol cetak sesuai hasil filter ===
+            const empty = filtered.length === 0;
+            setPrintEnabled(!empty, empty ? 'Tidak ada transaksi pada rentang tanggal ini' : '');
+          };
+
+          const onDateChange = function () {
+            if (elFrom.value && elTo.value && elFrom.value > elTo.value) {
+              flashRangeToast();
+            }
+            render();
+          };
+          elFrom.addEventListener('change', onDateChange);
+          elTo.addEventListener('change', onDateChange);
+
+          document.querySelectorAll('[data-range]').forEach(function(btn){
+            btn.addEventListener('click', function(){
+              const range = btn.dataset.range;
+              const pad = function(n){ return String(n).padStart(2, '0'); };
+              const toISO = function(d){ return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+
+              if (range === 'today') {
+                const today = new Date();
+                elFrom.value = toISO(today);
+                elTo.value   = toISO(today);
+              } else if (range === 'month') {
+                const now = new Date();
+                elFrom.value = toISO(new Date(now.getFullYear(), now.getMonth(), 1));
+                elTo.value   = toISO(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+              } else {
+                elFrom.value = '';
+                elTo.value   = toISO(new Date());
+              }
+              render();
+            });
           });
-          window.addEventListener("afterprint", ()=>{
-            document.title = titlebeforeprint || file_name;
-          });
-          window.addEventListener("keydown",(e)=>{
-            if((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==="p"){
-              document.title=file_name;
+
+          // ==== HANDLER CETAK ====
+          if (printBtn) {
+            printBtn.addEventListener('click', function(){
+              if (printBtn.disabled) { flashBlocked(); return; }
+              document.title = FILE_NAME;
+              window.print();
+            });
+          }
+
+          let titleBefore = document.title;
+          window.addEventListener('beforeprint', function(){ titleBefore = document.title; document.title = FILE_NAME; });
+          window.addEventListener('afterprint', function(){ document.title = titleBefore || FILE_NAME; });
+
+          window.addEventListener('keydown', function(e){
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
+              if (printBtn && printBtn.disabled) {
+                e.preventDefault();
+                flashBlocked();
+                return;
+              }
+              document.title = FILE_NAME;
             }
           });
 
-          document.querySelector(".floating-print").addEventListener("click",()=>{
-            document.title = file_name;
-          })
-        })
-      </script>
+          // Render awal
+          render();
+        })();
+      <\/script>
     </body>
     </html>
   `;
@@ -825,15 +1129,18 @@ const handlePreview = () => {
 
   let win;
   if (isLaptopUp) {
-    const w = Math.min(window.innerWidth - 40, 1100);
-    const h = Math.min(window.innerHeight - 80, 900);
+    const w = Math.min(window.innerWidth - 40, 900);
+    // 1920 - 150 = 1770, 900
+    const h = Math.min(window.innerHeight - 150, 600);
+    const left = Math.max(0, Math.round((window.screen.width - w) / 2));
+    const top = Math.max(0, Math.round((window.screen.height - h) / 2));
     const features = [
       `width=${Math.max(w, 360)}`,
       `height=${Math.max(h, 480)}`,
-      `left=20`,
-      `top=20`,
+      `left=${left}`,
+      `top=${top}`,
       `scrollbars=yes`,
-      `resizable=yes`, // ← bisa di-resize (drag pojok)
+      `resizable=yes`,
       `toolbar=no`,
       `menubar=yes`,
       `location=no`,
