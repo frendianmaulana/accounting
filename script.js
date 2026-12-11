@@ -613,7 +613,7 @@ const buildReportFileName = () => {
 const reportCSS = `
   * { box-sizing: border-box; }
   html, body { background: #f8f9fa; }
-  body { font-family: 'Segoe UI', Arial, Helvetica, sans-serif; color: #212529; font-size: 13px; }
+  body { font-family: 'Excalifont', Arial; color: #212529; font-size: 13px; }
 
   .report-shell { max-width: 1000px; margin: 0 auto; }
 
@@ -623,6 +623,33 @@ const reportCSS = `
   .report-table tfoot td { background: #f8f9fa; font-weight: 700; }
   .report-table td, .report-table th { vertical-align: middle; }
   .report-table .desc-cell { word-break: break-word; overflow-wrap: anywhere; min-width: 180px; }
+
+  /* ===== Gaya Buku Akuntansi ===== */
+  .report-table td.num,
+  .report-table th.num {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    text-align: right;
+  }
+
+  .report-table thead th {
+    background: #e9ecef !important;
+    border-bottom: 2px solid #495057 !important;
+  }
+
+  .report-table tfoot td {
+    background: #f1f3f5 !important;
+    border-top: 2px solid #495057 !important;
+    border-bottom: 3px double #495057 !important;
+  }
+
+  .report-table .saldo-pos { color: #198754; }
+  .report-table .saldo-neg { color: #dc3545; }
+
+  .report-legend {
+    font-size: 11px;
+    color: #6c757d;
+  }
 
   .date-filter .form-label { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; }
 
@@ -779,6 +806,7 @@ const handlePreview = () => {
       <title>${filename}</title>
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" crossorigin="anonymous" />
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.2/font/bootstrap-icons.min.css">
+      <link href="https://fonts.googleapis.com/css2?family=Cedarville+Cursive&display=swap" rel="stylesheet" />
       <style>${reportCSS}</style>
     </head>
     <body>
@@ -886,14 +914,21 @@ const handlePreview = () => {
         <!-- ==== TABEL (diisi via JS) ==== -->
         <div class="card border-0 rounded-4 shadow-sm overflow-hidden">
           <div class="table-responsive">
+            <div class="px-3 py-2 border-top bg-light">
+              <small class="report-legend">
+                <i class="bi bi-info-circle me-1"></i>
+                <b>Debit</b> = Uang Masuk &middot; <b>Kredit</b> = Uang Keluar
+              </small>
+            </div>
             <table class="table report-table table-bordered table-sm align-middle mb-0">
               <thead>
                 <tr>
                   <th style="width:44px; text-align:center;">No</th>
                   <th style="width:160px;">Tanggal</th>
                   <th>Keterangan</th>
-                  <th style="width:90px; text-align:center;">Tipe</th>
-                  <th style="width:130px; text-align:right;">Nominal</th>
+                  <th style="width:115px; class="num">Debit (Rp)</th>
+                  <th style="width:115px; class="num">Kredit (Rp)</th>
+                  <th style="width:130px; class="num">Saldo (Rp)</th>
                 </tr>
               </thead>
               <tbody id="report-tbody"></tbody>
@@ -988,7 +1023,7 @@ const handlePreview = () => {
               elCount.innerHTML = '<i class="bi bi-exclamation-triangle me-1"></i>Rentang Tidak Valid';
 
               elTbody.innerHTML =
-                '<tr><td colspan="5" class="text-center text-danger py-4">' +
+                '<tr><td colspan="6" class="text-center text-danger py-4">' +
                 '<i class="bi bi-exclamation-triangle-fill me-1"></i>' +
                 'Rentang tanggal tidak valid. Mohon perbaiki tanggal "Dari" dan "Sampai".' +
                 '</td></tr>';
@@ -1021,38 +1056,73 @@ const handlePreview = () => {
             elCount.innerHTML = '<i class="bi bi-receipt me-1"></i>' + filtered.length + ' Transaksi';
 
             if (filtered.length === 0) {
-              elTbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">' +
+              elTbody.innerHTML =
+                '<tr><td colspan="6" class="text-center text-muted py-4">' +
                 '<i class="bi bi-inbox me-1"></i>Tidak ada transaksi pada rentang tanggal ini.</td></tr>';
               elTfoot.innerHTML = '';
             } else {
-              elTbody.innerHTML = filtered.map(function(tx, idx){
+              // Running balance (saldo berjalan) per baris
+              let running = 0n;
+
+              elTbody.innerHTML = filtered.map(function (tx, idx) {
+                const amt   = toBig(tx.amount);
                 const isInc = tx.type === 'income';
-                const color = isInc ? '#198754' : '#dc3545';
-                return '<tr>' +
-                  '<td style="text-align:center;">' + (idx + 1) + '</td>' +
-                  '<td>' + fmtDateLong(tx.timestamp) + '</td>' +
-                  '<td class="desc-cell">' + esc(tx.description || '(Tanpa Keterangan)') + '</td>' +
-                  '<td style="text-align:center; color:' + color + '; font-weight:600;">' + (isInc ? 'Masuk' : 'Keluar') + '</td>' +
-                  '<td style="text-align:right; color:' + color + '; font-weight:600;">' + (isInc ? '+' : '-') + ' ' + fmt(toBig(tx.amount)) + '</td>' +
-                  '</tr>';
+
+                if (isInc) running += amt;
+                else       running -= amt;
+
+                const saldoClass =
+                  running < 0n ? 'saldo-neg' :
+                  running > 0n ? 'saldo-pos' : '';
+
+                return (
+                  '<tr>' +
+                    '<td style="text-align:center;">' + (idx + 1) + '</td>' +
+                    '<td>' + fmtDateLong(tx.timestamp) + '</td>' +
+                    '<td class="desc-cell">' + esc(tx.description || '(Tanpa Keterangan)') + '</td>' +
+                    '<td class="num" style="color:#198754;">' +
+                      (isInc ? fmt(amt) : '<span class="text-muted">-</span>') +
+                    '</td>' +
+                    '<td class="num" style="color:#dc3545;">' +
+                      (!isInc ? fmt(amt) : '<span class="text-muted">-</span>') +
+                    '</td>' +
+                    '<td class="num fw-semibold ' + saldoClass + '">' +
+                      fmt(running) +
+                    '</td>' +
+                  '</tr>'
+                );
               }).join('');
 
+              // Footer: Total Debit, Total Kredit, Saldo Akhir
               const balColor = balance < 0n ? '#dc3545' : '#198754';
-              elTfoot.innerHTML = '<tr>' +
-                '<td colspan="4" class="text-end">Saldo Bersih</td>' +
-                '<td class="text-end" style="color:' + balColor + ';">' + fmt(balance) + '</td>' +
+              elTfoot.innerHTML =
+                '<tr>' +
+                  '<td colspan="3" class="text-end fw-bold">TOTAL</td>' +
+                  '<td class="num text-end fw-bold" style="color:#198754;">' + fmt(income)  + '</td>' +
+                  '<td class="num text-end fw-bold" style="color:#dc3545;">' + fmt(expense) + '</td>' +
+                  '<td class="num text-end fw-bold" style="color:' + balColor + ';">' + fmt(balance) + '</td>' +
                 '</tr>';
             }
 
             // Subtitle periode
             let period = 'Catatan Kas Harian';
+            const txTimes = DATA
+              .map(function (tx) { return new Date(tx.timestamp).getTime(); })
+              .filter(Number.isFinite);
+            const firstTxDate = txTimes.length ? new Date(Math.min.apply(null, txTimes)) : null;
+            const lastTxDate  = txTimes.length ? new Date(Math.max.apply(null, txTimes)) : null;
+
             if (elFrom.value || elTo.value) {
               const fromText = elFrom.value
                 ? new Date(elFrom.value + 'T00:00:00').toLocaleDateString('id-ID', { dateStyle: 'long' })
-                : 'Awal';
+                : firstTxDate
+                  ? firstTxDate.toLocaleDateString('id-ID', { dateStyle: 'long' })
+                  : '-';
               const toText = elTo.value
                 ? new Date(elTo.value + 'T00:00:00').toLocaleDateString('id-ID', { dateStyle: 'long' })
-                : 'Sekarang';
+                : lastTxDate
+                  ? lastTxDate.toLocaleDateString('id-ID', { dateStyle: 'long' })
+                  : '-';
               period = 'Periode: ' + fromText + ' &middot; ' + toText;
             }
             elSubtitle.innerHTML = period + ' &middot; Dicetak: ' + fmtDateLong(new Date().toISOString());
@@ -1086,9 +1156,19 @@ const handlePreview = () => {
                 elFrom.value = toISO(new Date(now.getFullYear(), now.getMonth(), 1));
                 elTo.value   = toISO(new Date(now.getFullYear(), now.getMonth() + 1, 0));
               } else {
-                elFrom.value = '';
-                elTo.value   = toISO(new Date());
-              }
+                  // "Semua": isi input dengan tanggal transaksi pertama & terakhir
+                  const allTimes = DATA
+                    .map(function (tx) { return new Date(tx.timestamp).getTime(); })
+                    .filter(Number.isFinite);
+
+                  if (allTimes.length) {
+                    elFrom.value = toISO(new Date(Math.min.apply(null, allTimes)));
+                    elTo.value   = toISO(new Date(Math.max.apply(null, allTimes)));
+                  } else {
+                    elFrom.value = '';
+                    elTo.value   = '';
+                  }
+                }
               render();
             });
           });
@@ -1131,7 +1211,7 @@ const handlePreview = () => {
   if (isLaptopUp) {
     const w = Math.min(window.innerWidth - 40, 900);
     // 1920 - 150 = 1770, 900
-    const h = Math.min(window.innerHeight - 150, 600);
+    const h = Math.min(window.innerHeight - 80, 1100);
     const left = Math.max(0, Math.round((window.screen.width - w) / 2));
     const top = Math.max(0, Math.round((window.screen.height - h) / 2));
     const features = [
@@ -1188,6 +1268,7 @@ const handleInfo = () => {
         <p class="mb-2 fw-bold text-success">🖨️ Mencetak &amp; Mengatur Ulang</p>
         <ul class="ps-3 mb-3">
           <li>Klik <i class="bi bi-printer-fill"></i> untuk melihat laporan dan mencetaknya.</li>
+          <li>Klik <i class="bi bi-file-earmark-excel-fill"></i> untuk mengekspor data ke format Excel.</li>
           <li>Klik <i class="fas fa-rotate-right"></i> untuk menghapus seluruh data.</li>
         </ul>
 
@@ -1266,7 +1347,182 @@ if (searchInput) {
     renderTransactions();
   });
 }
+const tahunterbit = document.getElementById("copyright-year");
+if (tahunterbit) {
+  const tahunSekarang = new Date().getFullYear();
+  tahunterbit.textContent = tahunSekarang;
+}
 
+// ========================================================
+//  EKSPOR EXCEL (khusus tabel buku kas)
+// ========================================================
+
+const buildExcelFileName = () => {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `Buku-Kas_${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()}_${pad(d.getHours())}${pad(d.getMinutes())}.xlsx`;
+};
+
+const handleExportExcel = () => {
+  if (typeof XLSX === "undefined") {
+    return showToast("error", "Library Excel belum termuat. Coba muat ulang halaman.");
+  }
+
+  if (transactions.length === 0) {
+    return showToast("error", "Belum ada data transaksi untuk diunduh!");
+  }
+
+  // Urut kronologis untuk saldo berjalan
+  const sorted = [...transactions].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+
+  let running = 0n;
+  let totalDebit = 0n;
+  let totalKredit = 0n;
+
+  // Body rows (array of arrays)
+  const bodyRows = sorted.map((tx, idx) => {
+    const amt = digitsToBigInt(tx.amount);
+    const isInc = tx.type === "income";
+
+    if (isInc) {
+      running += amt;
+      totalDebit += amt;
+    } else {
+      running -= amt;
+      totalKredit += amt;
+    }
+
+    return [idx + 1, formatDateTime(tx.timestamp, false), tx.description || "(Tanpa Keterangan)", isInc ? Number(amt) : "", !isInc ? Number(amt) : "", Number(running)];
+  });
+
+  // Rentang periode
+  const firstDate = new Date(sorted[0].timestamp);
+  const lastDate = new Date(sorted[sorted.length - 1].timestamp);
+  const fmtDate = (d) => d.toLocaleDateString("id-ID", { dateStyle: "long" });
+  const periodText = `Periode: ${fmtDate(firstDate)} s.d. ${fmtDate(lastDate)}`;
+  const printedText = `Dicetak: ${formatDateTime(new Date().toISOString(), false)}`;
+
+  // Baris-baris judul
+  const titleRow = ["BUKU KAS", "", "", "", "", ""];
+  const subtitleRow = [`${periodText}  ·  ${printedText}`, "", "", "", "", ""];
+  const emptyRow = ["", "", "", "", "", ""];
+  const headerRow = ["No", "Tanggal", "Keterangan", "Debit (Rp)", "Kredit (Rp)", "Saldo (Rp)"];
+  const totalRow = ["", "", "TOTAL", Number(totalDebit), Number(totalKredit), Number(running)];
+
+  const allRows = [titleRow, subtitleRow, emptyRow, headerRow, ...bodyRows, totalRow];
+
+  const ws = XLSX.utils.aoa_to_sheet(allRows);
+
+  // Lebar kolom
+  ws["!cols"] = [
+    { wch: 5 }, // No
+    { wch: 24 }, // Tanggal
+    { wch: 38 }, // Keterangan
+    { wch: 16 }, // Debit
+    { wch: 16 }, // Kredit
+    { wch: 18 }, // Saldo
+  ];
+
+  // Tinggi baris (judul lebih tinggi agar terlihat megah)
+  ws["!rows"] = [
+    { hpt: 32 }, // baris 1: judul
+    { hpt: 18 }, // baris 2: subjudul
+    { hpt: 8 }, // baris 3: spacer
+    { hpt: 22 }, // baris 4: header
+  ];
+
+  // ==== MERGE CELL UNTUK JUDUL & SUBJUDUL ====
+  ws["!merges"] = [
+    { s: { r: 0, c: 0 }, e: { r: 0, c: 5 } }, // A1:F1 (judul)
+    { s: { r: 1, c: 0 }, e: { r: 1, c: 5 } }, // A2:F2 (subjudul)
+  ];
+
+  const range = XLSX.utils.decode_range(ws["!ref"]);
+  const headerRowIdx = 3; // baris 4 (0-indexed)
+  const totalRowIdx = range.e.r; // baris terakhir
+
+  const thin = { style: "thin", color: { rgb: "9CA3AF" } };
+  const medium = { style: "medium", color: { rgb: "374151" } };
+  const double = { style: "double", color: { rgb: "374151" } };
+
+  // ==== STYLE UNTUK AREA TABEL (header → total) ====
+  for (let R = headerRowIdx; R <= totalRowIdx; R++) {
+    for (let C = 0; C <= 5; C++) {
+      const addr = XLSX.utils.encode_cell({ r: R, c: C });
+      let cell = ws[addr];
+      if (!cell) {
+        cell = { t: "s", v: "" };
+        ws[addr] = cell;
+      }
+
+      const isHeader = R === headerRowIdx;
+      const isTotal = R === totalRowIdx;
+      const isNumCol = C >= 3;
+
+      const border = {
+        top: isHeader ? medium : isTotal ? medium : thin,
+        bottom: isTotal ? double : thin,
+        left: C === 0 ? medium : thin,
+        right: C === 5 ? medium : thin,
+      };
+
+      const style = {
+        border,
+        alignment: {
+          vertical: "center",
+          horizontal: isHeader || C === 0 ? "center" : isNumCol ? "right" : "left",
+          wrapText: true,
+        },
+      };
+
+      if (isHeader) {
+        style.font = { bold: true, color: { rgb: "FFFFFF" } };
+        style.fill = { fgColor: { rgb: "065F46" } };
+      }
+
+      if (isTotal) {
+        style.font = { bold: true };
+        style.fill = { fgColor: { rgb: "F1F5F9" } };
+      }
+
+      if (isNumCol && typeof cell.v === "number") {
+        cell.z = "#,##0";
+      }
+
+      cell.s = style;
+    }
+  }
+
+  // ==== STYLE UNTUK JUDUL (A1) ====
+  const titleCell = ws["A1"];
+  if (titleCell) {
+    titleCell.s = {
+      font: { bold: true, size: 18, color: { rgb: "065F46" } },
+      alignment: { horizontal: "center", vertical: "center" },
+    };
+  }
+
+  // ==== STYLE UNTUK SUBJUDUL (A2) ====
+  const subtitleCell = ws["A2"];
+  if (subtitleCell) {
+    subtitleCell.s = {
+      font: { italic: false, size: 10, color: { rgb: "6B7280" } },
+      alignment: { horizontal: "center", vertical: "center" },
+    };
+  }
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Buku Kas");
+  XLSX.writeFile(wb, buildExcelFileName());
+
+  showToast("success", "File Excel berhasil diunduh!");
+};
+
+// Daftarkan event listener tombol
+const downloadExcelButton = document.getElementById("download-excel");
+if (downloadExcelButton) {
+  downloadExcelButton.addEventListener("click", handleExportExcel);
+}
 // ========================================================
 //  INIT
 // ========================================================
