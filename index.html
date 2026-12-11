@@ -19,6 +19,10 @@
       crossorigin="anonymous"
     />
 
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Mynerve&display=swap" rel="stylesheet" />
+
     <!-- Font Awesome 6.5.2 CDN -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
 
@@ -63,9 +67,9 @@
 
           <div class="header-content d-flex justify-content-between align-items-center gap-2">
             <div class="header-title">
-              <div class="d-inline-flex align-items-center gap-1 badge bg-white bg-opacity-20 text-white rounded-pill px-2 py-1 mb-1 small fw-normal">
+              <div class="d-inline-flex align-items-center gap-1 badge bg-white bg-opacity-20 text-white rounded-pill px-2 py-1 mb-1 small fw-normal fs-5">
                 <i class="fas fa-hand-holding-dollar text-warning"></i>
-                <span class="text-dark">بِسْمِ اللّٰهِ الرَّحْمنِ الرَّحِيْم</span>
+                <span class="text-dark ps-2">بِسْمِ اللّٰهِ الرَّحْمنِ الرَّحِيْم</span>
               </div>
               <h1 class="h5 fw-bold mb-0 text-white tracking-tight">Buku Keuangan</h1>
               <p class="text-white-50 small mb-0 fw-medium">Catatan Kas Harian</p>
@@ -94,6 +98,11 @@
                 <button id="preview-print" class="header-action-btn" title="Preview Laporan" aria-label="Preview Laporan">
                   <i class="bi bi-printer-fill"></i>
                   <span class="header-action-label">Preview Laporan</span>
+                </button>
+
+                <button id="download-excel" class="header-action-btn" title="Unduh Excel" aria-label="Unduh Excel">
+                  <i class="bi bi-file-earmark-excel-fill"></i>
+                  <span class="header-action-label">Unduh Excel</span>
                 </button>
 
                 <button id="reset-button" class="header-action-btn" title="Bersihkan Semua Catatan" aria-label="Bersihkan Semua Catatan">
@@ -238,6 +247,21 @@
             </div>
           </form>
         </footer>
+
+        </footer>
+
+        <!-- ===== Footer Kredit ===== -->
+        <footer class="app-credit">
+          <span class="credit-text">
+            <i class="bi bi-shield-check text-success me-1"></i>
+            Data tersimpan aman di perangkat
+          </span>
+          <span class="credit-sep">·</span>
+          <span class="credit-text">
+            &copy; <span id="copyright-year">2025</span>&nbsp;Buku Keuangan
+          </span>
+        </footer>
+
       </div>
     </div>
 
@@ -252,6 +276,8 @@
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 
     <!-- App Logic Script -->
     <script src="menu.js"></script>
